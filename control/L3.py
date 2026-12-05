@@ -166,6 +166,8 @@ class SwitchL3(SwitchL2):
         dp = msg.datapath
         if not self.gere(dp.id):
             return
+        if msg.table_id != TABLE_ACHEMINEMENT:
+            return  # copie envoyee par la table de mesure (moniteur.py) : pas pour nous
         in_port = msg.match['in_port']
         pkt = packet.Packet(msg.data)
         eth = pkt.get_protocol(ethernet.ethernet)

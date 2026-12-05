@@ -36,7 +36,8 @@ from ryu.ofproto import ofproto_v1_3
 from config_reseau import ConfigReseau
 
 TABLE_SECURITE = 0
-TABLE_ACHEMINEMENT = 1
+TABLE_MESURE = 1        # moniteur.py (partie data) : comptage des flux
+TABLE_ACHEMINEMENT = 2
 
 COOKIE_BASE = 0x20       # regles permanentes posees par ce module
 COOKIE_MAC = 0x21        # regles apprises (supprimees a chaque changement STP)
@@ -139,9 +140,13 @@ class SwitchL2(app_manager.RyuApp):
         # Table 0 : par defaut, tout passe en table 1 (le firewall ajoutera
         # des regles plus prioritaires par-dessus)
         self.ajouter_regle(dp, TABLE_SECURITE, 0, parser.OFPMatch(),
+                           [parser.OFPInstructionGotoTable(TABLE_MESURE)],
+                           COOKIE_BASE)
+        # Table 1 (mesure) : si moniteur.py n'est pas lance, tout passe en table 2
+        self.ajouter_regle(dp, TABLE_MESURE, 0, parser.OFPMatch(),
                            [parser.OFPInstructionGotoTable(TABLE_ACHEMINEMENT)],
                            COOKIE_BASE)
-        # Table 1 : destination inconnue -> controleur
+        # Table 2 (acheminement) : destination inconnue -> controleur
         actions = [parser.OFPActionOutput(ofp.OFPP_CONTROLLER, ofp.OFPCML_NO_BUFFER)]
         self.ajouter_regle(dp, TABLE_ACHEMINEMENT, 0, parser.OFPMatch(),
                            [parser.OFPInstructionActions(ofp.OFPIT_APPLY_ACTIONS, actions)],
@@ -158,6 +163,8 @@ class SwitchL2(app_manager.RyuApp):
         dp = msg.datapath
         if not self.gere(dp.id):
             return
+        if msg.table_id != TABLE_ACHEMINEMENT:
+            return  # copie envoyee par la table de mesure (moniteur.py) : pas pour nous
         ofp, parser = dp.ofproto, dp.ofproto_parser
         in_port = msg.match['in_port']
 
